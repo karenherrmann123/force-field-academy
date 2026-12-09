@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Force Field Academy</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #0b1f35;
+    color: #fff;
+  }
+
+  header {
+    background: #163b5f;
+    text-align: center;
+    padding: 20px;
+  }
+
+  .container {
+    max-width: 1000px;
+    margin: auto;
+    padding: 20px;
+  }
+
+  .card {
+    background: #214f7d;
+    padding: 20px;
+    border-radius: 10px;
+    margin-top: 20px;
+  }
+
+  .question {
+    background: #2e659a;
+    padding: 14px;
+    border: 0;
+    border-radius: 8px;
+    margin: 14px 0;
+  }
+
+  .question label {
+    display: block;
+    margin: 9px 0;
+    line-height: 1.45;
+  }
+
+  button {
+    padding: 10px 18px;
+    margin: 5px 5px 5px 0;
+    border: 0;
+    border-radius: 6px;
+    background: #4caf50;
+    color: #fff;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+
+  button:hover { background: #3e9142; }
+
+  button:focus, input:focus {
+    outline: 3px solid #ffd54f;
+    outline-offset: 2px;
+  }
+
+  input[type="text"] {
+    padding: 9px;
+    border: 1px solid #888;
+    border-radius: 5px;
+    font-size: 1rem;
+  }
+
+  .badge {
+    display: inline-block;
+    background: gold;
+    color: #111;
+    padding: 5px 12px;
+    border-radius: 20px;
+    margin: 5px;
+  }
+
+  .feedback {
+    margin-top: 18px;
+    padding: 14px;
+    background: #163b5f;
+    border-left: 6px solid #ffd54f;
+    border-radius: 6px;
+    font-weight: bold;
+    line-height: 1.5;
+  }
+
+  .feedback.success { border-left-color: #69db7c; }
+
+  iframe {
+    width: 100%;
+    height: 420px;
+    border: 0;
+    border-radius: 8px;
+    background: #071626;
+  }
+
+  .reference {
+    margin: 16px 0;
+    padding: 14px;
+    background: #163b5f;
+    border-radius: 8px;
+    line-height: 1.5;
+  }
+
+  .figure-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+
+  figure {
+    margin: 0;
+    padding: 12px;
+    background: #f7f9fc;
+    color: #111;
+    border-radius: 8px;
+  }
+
+  figure svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  figcaption {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    font-weight: bold;
+  }
+
+  #certificate {
+    display: none;
+    color: #111;
+    background: #fff;
+    padding: 40px;
+    text-align: center;
+  }
+
+  @media (max-width: 600px) {
+    iframe { height: 240px; }
+    .container { padding: 12px; }
+  }
+
+  @media print {
+    body * { visibility: hidden; }
+    #certificate, #certificate * { visibility: visible; }
+    #certificate {
+      display: block !important;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>FORCE FIELD ACADEMY</h1>
+  <p>Restore Science City by completing five missions and the final exit assessment!</p>
+  <button type="button" onclick="resetGame()">Reset Game</button>
+</header>
+
+<main class="container">
+  <section id="welcome" class="card">
+    <h2>Welcome, Scientist!</h2>
+    <p>Enter your name:</p>
+    <input id="studentName" type="text" autocomplete="name">
+    <br><br>
+    <button type="button" onclick="startGame()">Start Mission</button>
+  </section>
+
+  <div id="status" aria-live="polite"></div>
+  <div id="game"></div>
+
+  <section id="certificate">
+    <h1>FORCE FIELD ACADEMY</h1>
+    <h2>Certificate of Completion</h2>
+    <p>Awarded to</p>
+    <h2 id="certName"></h2>
+    <p>For completing all five missions and the final exit assessment.</p>
+    <p id="certDate"></p>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+const STATE_KEY = "ffaGameState";
+const OLD_MISSION_KEY = "ffaMission";
+
+function loadState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STATE_KEY));
+    if (saved && Number.isInteger(saved.currentMission)) return saved;
+  } catch (error) {
+    console.warn("Could not load saved game state.", error);
+  }
+
+  return {
+    currentMission: parseInt(localStorage.getItem(OLD_MISSION_KEY), 10) || 0,
+    xp: 0,
+    badges: [],
+    studentName: ""
+  };
+}
+
+let state = loadState();
+let currentMission = state.currentMission;
+let xp = state.xp || 0;
+let badges = Array.isArray(state.badges) ? state.badges : [];
+let studentName = state.studentName || "";
+
+if (studentName) {
+  document.getElementById("studentName").value = studentName;
+}
+
+function saveState() {
+  state = { currentMission, xp, badges, studentName };
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+  localStorage.setItem(OLD_MISSION_KEY, String(currentMission));
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function question(text, choices, correctIndexes, type = "single") {
+  return {
+    text,
+    type,
+    choices: choices.map((choice, index) => ({
+      text: choice,
+      correct: correctIndexes.includes(index)
+    }))
+  };
+}
+
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+const missions = [
+  {
+    title: "Magnet Basics",
+    badge: "Magnet Explorer",
+    video: "https://www.youtube.com/embed/yXCeuSiTOug",
+    questions: [
+      question("What is a magnet?", [
+        "An object that produces a magnetic field",
+        "An object that only produces heat",
+        "An object that blocks sound",
+        "An object that makes water",
+        "An object that creates electricity only"
+      ], [0]),
+      question("Which metals are commonly attracted to magnets?", [
+        "Iron and steel",
+        "Copper and silver",
+        "Aluminum and gold",
+        "Wood and plastic",
+        "Glass and rubber"
+      ], [0]),
+      question("What are the two ends of a magnet called?", [
+        "Top and bottom",
+        "North and south poles",
+        "Left and right sides",
+        "Positive and negative charges",
+        "Front and back"
+      ], [1]),
+      question("Which statement about magnetic poles is true?", [
+        "North poles attract north poles",
+        "South poles attract south poles",
+        "Like poles repel and opposite poles attract",
+        "All poles repel one another",
+        "Magnetic poles have no effect on one another"
+      ], [2]),
+      question("What happens when opposite magnetic poles are near each other?", [
+        "They attract",
+        "They repel",
+        "They disappear",
+        "They become nonmetallic",
+        "They melt"
+      ], [0])
+    ]
+  },
+  {
+    title: "Magnetic Fields",
+    badge: "Field Detective",
+    video: "https://www.youtube.com/embed/hFAOXdXZ5TM",
+    questions: [
+      question("What is a magnetic field?", [
+        "The area around a magnet where magnetic forces act",
+        "The surface of a magnet",
+        "A region containing only heat",
+        "The metal inside a magnet",
+        "A line on a compass"
+      ], [0]),
+      question("What do magnetic field diagrams show?", [
+        "The direction and relative strength of a magnetic field",
+        "The color of a magnet",
+        "The exact temperature",
+        "The speed of sound",
+        "The weight of an object"
+      ], [0]),
+      question("Where is a bar magnet's field usually strongest?", [
+        "At the poles",
+        "At the center",
+        "Equally everywhere",
+        "Only above the magnet",
+        "Only below the magnet"
+      ], [0]),
+      question("Which tool can help detect a magnetic field?", [
+        "A compass",
+        "A thermometer",
+        "A ruler",
+        "A rain gauge",
+        "A microscope"
+      ], [0]),
+      question("What generally happens to a magnet's field strength as you move farther away?", [
+        "It decreases",
+        "It always increases",
+        "It stays exactly the same",
+        "It becomes visible",
+        "It turns into gravity"
+      ], [0])
+    ]
+  },
+  {
+    title: "Electromagnets",
+    badge: "Electric Engineer",
+    video: "https://www.youtube.com/embed/9JhrJY6b7cg",
+    questions: [
+      question("What creates an electromagnet?", [
+        "An electric current around or through a magnetic core",
+        "A magnet placed in sunlight",
+        "A heated piece of wood",
+        "A battery with no wires",
+        "A bar magnet broken in half"
+      ], [0]),
+      question("How can you increase the strength of an electromagnet?", [
+        "Add more wire coils or increase the current",
+        "Remove the coil",
+        "Disconnect the battery",
+        "Use fewer coils",
+        "Cool the wires below zero"
+      ], [0]),
+      question("What is a common core material for a simple electromagnet?", [
+        "Iron",
+        "Plastic",
+        "Wood",
+        "Rubber",
+        "Glass"
+      ], [0]),
+      question("In a simple circuit, when does an electromagnet stop acting like a magnet?", [
+        "When the electric current stops",
+        "When it gets dark",
+        "When it is moved",
+        "When it is painted",
+        "When it touches another magnet"
+      ], [0]),
+      question("Which device commonly uses an electromagnet?", [
+        "An electric doorbell",
+        "A pencil",
+        "A glass cup",
+        "A wooden block",
+        "A paper airplane"
+      ], [0])
+    ]
+  },
+  {
+    title: "Permanent and Temporary Magnets",
+    badge: "Magnet Maker",
+    video: "https://www.youtube.com/embed/q8oWG-Rklac",
+    questions: [
+      question("What is a permanent magnet?", [
+        "A magnet that stays magnetic for a long time",
+        "A magnet that only works in water",
+        "A magnet powered only by heat",
+        "A magnet that lasts for one minute",
+        "A magnet with no poles"
+      ], [0]),
+      question("What is a temporary magnet?", [
+        "A material that becomes magnetic in a magnetic field and may lose much of its magnetism afterward",
+        "A magnet that never becomes magnetic",
+        "A magnet that only attracts plastic",
+        "A magnet that has no metal",
+        "A magnet that creates light"
+      ], [0]),
+      question("What can cause a permanent magnet to lose strength?", [
+        "Extreme heat or a strong impact",
+        "Storing it with metal",
+        "Holding it with a north pole",
+        "Using it to lift iron",
+        "Keeping it at room temperature"
+      ], [0]),
+      question("Which action can magnetize a steel nail temporarily?", [
+        "Stroke it repeatedly in one direction with a bar magnet",
+        "Paint it blue",
+        "Freeze a piece of wood",
+        "Heat a rubber band",
+        "Break a glass rod"
+      ], [0]),
+      question("What can happen when iron is placed near a strong magnet?", [
+        "It may become temporarily magnetized",
+        "It always melts",
+        "It becomes plastic",
+        "It creates sound waves",
+        "It loses all its atoms"
+      ], [0])
+    ]
+  },
+  {
+    title: "Magnets in Science and Technology",
+    badge: "Science City Hero",
+    video: "https://www.youtube.com/embed/Tc8RpPz_h3c",
+    questions: [
+      question("Which instrument uses a magnet to determine direction?", [
+        "A compass",
+        "A microscope",
+        "A telescope",
+        "A beaker",
+        "A stopwatch"
+      ], [0]),
+      question("How are magnets used in an electric motor?", [
+        "Magnetic forces help make parts rotate",
+        "Magnets make the motor explode",
+        "Magnets replace all moving parts",
+        "Magnets only decorate the motor",
+        "Magnets remove electricity"
+      ], [0]),
+      question("What is one use of magnets in transportation?", [
+        "Maglev trains use magnetic forces",
+        "Cars use magnets to float in the air",
+        "Magnets replace wheels on every bicycle",
+        "All trains use magnets to burn fuel",
+        "Magnetic boats can fly"
+      ], [0]),
+      question("Why should strong magnets be kept away from some electronics?", [
+        "They can interfere with some components or magnetic data storage",
+        "They make devices heavier",
+        "They change every screen to blue",
+        "They make batteries disappear",
+        "They increase screen size"
+      ], [0]),
+      question("How can magnetic forces help in recycling?", [
+        "They can separate magnetic metals from other materials",
+        "They can dissolve all plastic",
+        "They can turn glass into metal",
+        "They can make trash weightless",
+        "They can remove all waste"
+      ], [0])
+    ]
+  },
+  {
+    title: "Final Exit Assessment: Magnets in a Tube",
+    badge: "Magnetism Master",
+    video: "https://www.youtube.com/embed/Tc8RpPz_h3c",
+    reference: `
+      <div class="reference">
+        <h3>Magnets in a Tube — Reading and Figures</h3>
+        <p>
+          The questions refer to the experiment shown in the supplied GR8 Science
+          Practice Items. Students tested bar magnets of 5 g, 10 g, and 20 g.
+          In Part 1, a 10 g magnet is placed inside a plastic tube while students
+          observe the magnets outside the tube. In Part 2, two 10 g magnets are
+          dropped into the tube one at a time; the second magnet slows and hovers
+          above the first magnet.
+        </p>
+
+        <div class="figure-grid">
+          <figure>
+            <svg viewBox="0 0 360 245" role="img" aria-labelledby="fig1title fig1desc">
+              <title id="fig1title">Figure 1. Bar magnets in a tube, Part 1</title>
+              <desc id="fig1desc">Three bar magnets outside a tall tube and one 10 gram magnet inside the bottom of the tube.</desc>
+              <rect x="215" y="24" width="72" height="196" rx="18" fill="none" stroke="#333" stroke-width="4"/>
+              <ellipse cx="251" cy="25" rx="36" ry="9" fill="#fff" stroke="#333" stroke-width="3"/>
+              <rect x="38" y="92" width="48" height="126" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="38" y1="155" x2="86" y2="155" stroke="#333" stroke-width="2"/>
+              <text x="62" y="112" text-anchor="middle" font-size="16">S</text>
+              <text x="62" y="137" text-anchor="middle" font-size="13">20 g</text>
+              <text x="62" y="183" text-anchor="middle" font-size="16">N</text>
+              <rect x="105" y="118" width="42" height="100" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="105" y1="168" x2="147" y2="168" stroke="#333" stroke-width="2"/>
+              <text x="126" y="138" text-anchor="middle" font-size="16">S</text>
+              <text x="126" y="159" text-anchor="middle" font-size="13">5 g</text>
+              <text x="126" y="198" text-anchor="middle" font-size="16">N</text>
+              <rect x="162" y="145" width="38" height="73" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="162" y1="181" x2="200" y2="181" stroke="#333" stroke-width="2"/>
+              <text x="181" y="161" text-anchor="middle" font-size="14">S</text>
+              <text x="181" y="178" text-anchor="middle" font-size="12">10 g</text>
+              <text x="181" y="205" text-anchor="middle" font-size="14">N</text>
+              <rect x="229" y="159" width="44" height="57" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="229" y1="187" x2="273" y2="187" stroke="#333" stroke-width="2"/>
+              <text x="251" y="176" text-anchor="middle" font-size="15">S</text>
+              <text x="251" y="185" text-anchor="middle" font-size="11">10 g</text>
+              <text x="251" y="207" text-anchor="middle" font-size="15">N</text>
+            </svg>
+            <figcaption>Figure 1. Bar magnets in a tube — Part 1 (schematic based on supplied image)</figcaption>
+          </figure>
+
+          <figure>
+            <svg viewBox="0 0 360 245" role="img" aria-labelledby="fig2title fig2desc">
+              <title id="fig2title">Figure 2. Two 10 gram magnets in a tube, Part 2</title>
+              <desc id="fig2desc">Two 10 gram bar magnets separated inside a tall tube, with Magnet 2 hovering above Magnet 1.</desc>
+              <rect x="100" y="20" width="90" height="205" rx="20" fill="none" stroke="#333" stroke-width="4"/>
+              <ellipse cx="145" cy="21" rx="45" ry="10" fill="#fff" stroke="#333" stroke-width="3"/>
+              <rect x="121" y="69" width="48" height="66" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="121" y1="102" x2="169" y2="102" stroke="#333" stroke-width="2"/>
+              <text x="145" y="87" text-anchor="middle" font-size="15">S</text>
+              <text x="145" y="99" text-anchor="middle" font-size="11">10 g</text>
+              <text x="145" y="126" text-anchor="middle" font-size="15">N</text>
+              <text x="210" y="98" font-size="14">Magnet 2</text>
+              <line x1="169" y1="102" x2="205" y2="102" stroke="#333" stroke-width="1.5"/>
+              <rect x="121" y="157" width="48" height="64" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="121" y1="189" x2="169" y2="189" stroke="#333" stroke-width="2"/>
+              <text x="145" y="175" text-anchor="middle" font-size="15">S</text>
+              <text x="145" y="187" text-anchor="middle" font-size="11">10 g</text>
+              <text x="145" y="213" text-anchor="middle" font-size="15">N</text>
+              <text x="210" y="188" font-size="14">Magnet 1</text>
+              <line x1="169" y1="189" x2="205" y2="189" stroke="#333" stroke-width="1.5"/>
+              <rect x="24" y="128" width="45" height="93" fill="#fff" stroke="#333" stroke-width="2"/>
+              <line x1="24" y1="174" x2="69" y2="174" stroke="#333" stroke-width="2"/>
+              <text x="46" y="146" text-anchor="middle" font-size="15">S</text>
+              <text x="46" y="168" text-anchor="middle" font-size="12">20 g</text>
+              <text x="46" y="207" text-anchor="middle" font-size="15">N</text>
+            </svg>
+            <figcaption>Figure 2. Two 10 g bar magnets in a tube — Part 2 (schematic based on supplied image)</figcaption>
+          </figure>
+        </div>
+
+        <p><strong>Note:</strong> These diagrams are simplified redrawings to support the assessment; consult the original worksheet figures for exact placement and labels.</p>
+      </div>
+    `,
+    questions: [
+      question("Which statement best explains why the magnet in the tube in Figure 1 (Part 1) is not moving?", [
+        "M. A force only acts on the magnet when a second magnet is in the tube.",
+        "P. A force that is equal to the weight of the magnet is pushing up on the bottom of the magnet.",
+        "R. The only force is the weight of the magnet pushing on the bottom of the tube.",
+        "S. The force of the tube pushing on the magnet is greater than the force of the magnet pushing on the tube."
+      ], [1]),
+      question("Based on Figure 2 (Part 2), which statement describes the forces between magnet 1 and magnet 2?", [
+        "A. The forces are equal and in the same direction.",
+        "B. The forces are not equal but are in the same direction.",
+        "C. The forces are equal, but in the opposite direction.",
+        "D. The forces are not equal and are in the opposite direction."
+      ], [2]),
+      question("Which statement best describes the forces in Figure 2 (Part 2)?", [
+        "M. The forces oppose the direction of an object's motion and increase as the speed of the object increases.",
+        "P. The forces work in the same direction as an object's motion and decrease as the speed of the object decreases.",
+        "R. The forces are applied to other objects through a force field and increase as the distance between objects decreases.",
+        "S. The forces cause air particles to apply a force on other objects and increase as the distance between objects decreases."
+      ], [2]),
+      question("Which statement best explains why the dropped magnet hovers above the magnet at the bottom of the tube?", [
+        "A. The gravitational force and the magnetic force on the dropped magnet are balanced.",
+        "B. The gravitational force and the magnetic force on the dropped magnet are unbalanced.",
+        "C. Gravitational fields in the tube apply equal but opposite gravitational forces to each magnet.",
+        "D. The magnetic field in the tube is weaker at the bottom of the tube than at the top of the tube."
+      ], [0]),
+      question("Which TWO statements describe the forces acting upon the magnets in Figure 2 (Part 2) when magnet 2 is hovering above magnet 1?", [
+        "M. There is a downward gravitational force acting on both magnet 1 and magnet 2.",
+        "P. There is an upward gravitational force acting on both magnet 1 and magnet 2.",
+        "R. There is a downward gravitational force acting on magnet 2 and an upward gravitational force acting on magnet 1.",
+        "S. There is a downward magnetic force acting on magnet 2 and an upward magnetic force acting on magnet 1.",
+        "T. There is an upward magnetic force acting on magnet 2 and a downward magnetic force acting on magnet 1."
+      ], [0, 4], "multiple"),
+      question("The students set a goal to cause one of the magnets to hover at the line shown on the tube in Figure 2 (Part 2). Which magnet would most likely hover at the line?", [
+        "A. The 20-gram magnet would most likely hover at the line because the gravitational force acting on it would be greater than the gravitational force acting on the 10-gram magnet.",
+        "B. The 20-gram magnet would most likely hover at the line because the magnetic force acting on it would be greater than the magnetic force acting on the 10-gram magnet.",
+        "C. The 5-gram magnet would most likely hover at the line because the gravitational force acting on it would be greater than the gravitational force acting on the 10-gram magnet.",
+        "D. The 5-gram magnet would most likely hover at the line because the magnetic force acting on it would be greater than the magnetic force acting on the 10-gram magnet."
+      ], [0])
+    ]
+  }
+];
+
+function startGame() {
+  const nameInput = document.getElementById("studentName").value.trim();
+  if (!nameInput) {
+    alert("Please enter your name.");
+    return;
+  }
+
+  studentName = nameInput;
+  saveState();
+  document.getElementById("welcome").style.display = "none";
+  renderMission();
+}
+
+function renderMission() {
+  if (currentMission >= missions.length) {
+    finishGame();
+    return;
+  }
+
+  const mission = missions[currentMission];
+
+  document.getElementById("status").innerHTML = `
+    <section class="card">
+      <h2>Level ${currentMission + 1} of ${missions.length}</h2>
+      <p>XP: ${xp}</p>
+      <div>${badges.map(badge =>
+        `<span class="badge">${escapeHtml(badge)}</span>`
+      ).join("")}</div>
+    </section>
+  `;
+
+  document.getElementById("game").innerHTML = `
+    <section class="card">
+      <h2>${escapeHtml(mission.title)}</h2>
+      ${mission.reference || ""}
+      <p>Watch the tutorial before answering the questions.</p>
+      <iframe
+        src="${escapeHtml(mission.video)}"
+        title="${escapeHtml(mission.title)} tutorial video"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowfullscreen>
+      </iframe>
+      <br><br>
+      <button type="button" onclick="showQuestions()">Start Questions</button>
+    </section>
+  `;
+}
+
+function showQuestions() {
+  const mission = missions[currentMission];
+  let html = `
+    <section class="card">
+      <h2>${escapeHtml(mission.title)}</h2>
+      <p>Answer every question correctly to advance. Choices are shuffled on each attempt.</p>
+      <form id="missionForm">
+  `;
+
+  mission.questions.forEach((item, questionIndex) => {
+    const choices = shuffle(item.choices);
+    const inputType = item.type === "multiple" ? "checkbox" : "radio";
+
+    html += `
+      <fieldset class="question">
+        <legend><strong>${questionIndex + 1}. ${escapeHtml(item.text)}</strong></legend>
+    `;
+
+    choices.forEach((choice, choiceIndex) => {
+      html += `
+        <label>
+          <input
+            type="${inputType}"
+            name="q${questionIndex}"
+            value="${choiceIndex}"
+            data-correct="${choice.correct}">
+          ${escapeHtml(choice.text)}
+        </label>
+      `;
+    });
+
+    html += `</fieldset>`;
+  });
+
+  html += `
+        <button type="button" onclick="gradeMission()">Submit Level</button>
+      </form>
+      <div id="levelFeedback" aria-live="polite"></div>
+    </section>
+  `;
+
+  document.getElementById("game").innerHTML = html;
+}
+
+function gradeMission() {
+  const mission = missions[currentMission];
+  let correctCount = 0;
+
+  mission.questions.forEach((item, questionIndex) => {
+    const selected = [
+      ...document.querySelectorAll(`input[name="q${questionIndex}"]:checked`)
+    ];
+    const expectedCount = item.choices.filter(choice => choice.correct).length;
+    const allSelectedAreCorrect = selected.every(input => input.dataset.correct === "true");
+    const selectedAllCorrectAnswers = selected.length === expectedCount;
+
+    if (allSelectedAreCorrect && selectedAllCorrectAnswers) {
+      correctCount++;
+    }
+  });
+
+  const percent = Math.round((correctCount / mission.questions.length) * 100);
+  const feedback = document.getElementById("levelFeedback");
+
+  if (percent !== 100) {
+    feedback.innerHTML = `
+      <div class="feedback">
+        You scored ${percent}% at this level and cannot go to the next level.
+        Please retry this level.
+      </div>
+      <button type="button" onclick="showQuestions()">Retry This Level</button>
+    `;
+    return;
+  }
+
+  if (!badges.includes(mission.badge)) {
+    badges.push(mission.badge);
+    xp += currentMission < 5 ? 150 : 200;
+  }
+
+  const isFinalLevel = currentMission === missions.length - 1;
+
+  feedback.innerHTML = `
+    <div class="feedback success">
+      You scored 100% at this level and can now move on to the next level.
+      ${isFinalLevel ? "You have completed the final exit assessment!" : ""}
+    </div>
+    <button type="button" onclick="${isFinalLevel ? "finishGame()" : "advanceMission()}"">
+      ${isFinalLevel ? "View Completion Certificate" : "Continue to Next Level"}
+    </button>
+  `;
+}
+
+function advanceMission() {
+  currentMission++;
+  saveState();
+  renderMission();
+}
+
+function finishGame() {
+  currentMission = missions.length;
+  saveState();
+
+  const completionDate = new Date().toLocaleDateString();
+  const safeName = escapeHtml(studentName || "Scientist");
+
+  document.getElementById("welcome").style.display = "none";
+  document.getElementById("certName").textContent = studentName || "Scientist";
+  document.getElementById("certDate").textContent = `Completion Date: ${completionDate}`;
+  document.getElementById("certificate").style.display = "block";
+
+  document.getElementById("status").innerHTML = `
+    <section class="card">
+      <h2>Final XP: ${xp}</h2>
+      <div>${badges.map(badge =>
+        `<span class="badge">${escapeHtml(badge)}</span>`
+      ).join("")}</div>
+    </section>
+  `;
+
+  document.getElementById("game").innerHTML = `
+    <section class="card">
+      <h1>SCIENCE CITY SAVED!</h1>
+      <h2>Congratulations, ${safeName}!</h2>
+      <p>You completed all five missions and the final exit assessment.</p>
+      <p>Total XP: ${xp}</p>
+      <h3>Badges Earned</h3>
+      <div>${badges.map(badge =>
+        `<span class="badge">${escapeHtml(badge)}</span>`
+      ).join("")}</div>
+      <h3>Teacher Report</h3>
+      <p>
+        Student: ${safeName}<br>
+        Levels Completed: 6/6<br>
+        XP Earned: ${xp}<br>
+        Completion Date: ${completionDate}
+      </p>
+      <button type="button" onclick="window.print()">Print Certificate</button>
+    </section>
+  `;
+}
+
+function resetGame() {
+  localStorage.removeItem(STATE_KEY);
+  localStorage.removeItem(OLD_MISSION_KEY);
+  currentMission = 0;
+  xp = 0;
+  badges = [];
+  studentName = "";
+  location.reload();
+}
+</script>
+</body>
+</html>
